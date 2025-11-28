@@ -10,7 +10,7 @@ load_dotenv()
 DB_CONFIG = {
     'dbname': os.getenv('DB_NAME', 'onmuhasebe'),
     'user': os.getenv('DB_USER', 'postgres'),
-    'password': os.getenv('DB_PASSWORD', '865986'),
+    'password': os.getenv('DB_PASSWORD'),  # .env dosyasından alınmalı
     'host': os.getenv('DB_HOST', 'localhost'),
     'port': os.getenv('DB_PORT', '5432')
 }
