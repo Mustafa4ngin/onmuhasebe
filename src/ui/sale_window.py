@@ -175,15 +175,35 @@ class SaleDialog(QDialog):
         self.cashier_combo = QComboBox()
         self.cashier_combo.addItem("- Kasiyer Seçin -", None)
         self.verified_cashier_id = None  # Şifre doğrulanmış kasiyer ID
-        cashiers = Employee.get_by_position('Kasiyer')
-        if not cashiers:
-            cashiers = []
-        for cashier in cashiers:
-            if cashier.get('is_active', True):  # Sadece aktif kasiyerler
-                self.cashier_combo.addItem(
-                    cashier.get('name', ''),
-                    cashier.get('id')
-                )
+        
+        # Kasiyerleri yükle - hem 'Kasiyer' pozisyonundakileri hem de username'i olan aktif çalışanları göster
+        try:
+            cashiers = Employee.get_by_position('Kasiyer')
+            if not cashiers:
+                cashiers = []
+            
+            # Eğer kasiyer bulunamazsa, username'i olan aktif çalışanları da kontrol et
+            if not cashiers:
+                all_employees = Employee.get_all()
+                for emp in all_employees:
+                    if emp.get('username') and emp.get('is_active', True):
+                        cashiers.append(emp)
+            
+            for cashier in cashiers:
+                if cashier.get('is_active', True):  # Sadece aktif kasiyerler
+                    cashier_name = cashier.get('name', '')
+                    position = cashier.get('position', '')
+                    if position:
+                        display_name = f"{cashier_name} ({position})"
+                    else:
+                        display_name = cashier_name
+                    self.cashier_combo.addItem(
+                        display_name,
+                        cashier.get('id')
+                    )
+        except Exception as e:
+            print(f"Kasiyerler yüklenirken hata: {e}")
+        
         if self.cashier_combo.count() == 1:  # Sadece "- Kasiyer Seçin -" var
             QMessageBox.warning(
                 self,

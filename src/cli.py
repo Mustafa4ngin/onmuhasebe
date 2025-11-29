@@ -4,8 +4,36 @@
 Tüm yönetim işlemlerini tek bir yerden yönetir
 """
 import sys
+import os
 import argparse
 from pathlib import Path
+
+# Qt plugin path'ini en başta ayarla (Linux için)
+if os.name != 'nt':  # Windows değilse
+    # Önce venv'deki PyQt5'i kontrol et
+    python_version = f"{sys.version_info.major}.{sys.version_info.minor}"
+    project_root = Path(__file__).parent.parent.parent
+    venv_qt_plugin_dir = project_root / 'venv' / 'lib' / f'python{python_version}' / 'site-packages' / 'PyQt5' / 'Qt5' / 'plugins'
+    
+    if venv_qt_plugin_dir.exists():
+        # Venv'deki PyQt5'i kullan
+        qt_plugin_dir_abs = venv_qt_plugin_dir.resolve()
+        os.environ['QT_PLUGIN_PATH'] = str(qt_plugin_dir_abs)
+        os.environ['QT_QPA_PLATFORM_PLUGIN_PATH'] = str(qt_plugin_dir_abs / 'platforms')
+        os.environ['QT_QPA_PLATFORM'] = 'xcb'
+    else:
+        # Sistem PyQt5'ini kullan
+        try:
+            import PyQt5
+            pyqt5_path = Path(PyQt5.__file__).parent
+            qt_plugin_dir = pyqt5_path / 'Qt5' / 'plugins'
+            if qt_plugin_dir.exists():
+                qt_plugin_dir_abs = qt_plugin_dir.resolve()
+                os.environ['QT_PLUGIN_PATH'] = str(qt_plugin_dir_abs)
+                os.environ['QT_QPA_PLATFORM_PLUGIN_PATH'] = str(qt_plugin_dir_abs / 'platforms')
+                os.environ['QT_QPA_PLATFORM'] = 'xcb'
+        except ImportError:
+            pass
 
 # Proje root'unu path'e ekle
 PROJECT_ROOT = Path(__file__).parent.parent

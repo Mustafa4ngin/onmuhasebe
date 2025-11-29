@@ -69,3 +69,10 @@ htmlcov/
 .pytest_cache/
 *.pyc
 __pycache__/
+
+# Build artifacts
+installer/*.exe
+installer/*.tmp
+*.exe
+*.deb
+deb_package/

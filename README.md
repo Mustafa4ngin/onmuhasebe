@@ -1,178 +1,105 @@
-# Ön Muhasebe Programı
+# Ön Muhasebe Sistemi - Docker Kurulumu
 
-Modern ve kullanıcı dostu bir ön muhasebe yönetim sistemi. PyQt5 ile geliştirilmiş GUI ve PostgreSQL veritabanı kullanır.
+## Gereksinimler
 
-## 🚀 Hızlı Başlangıç
+**Sadece Docker gerekli!** Başka hiçbir şey kurmanıza gerek yok:
+- Docker (ve Docker Compose)
+- X11 server (Linux'ta genellikle zaten var, GUI için gerekli)
 
-### Kurulum
+## Hızlı Başlangıç
 
-   ```bash
-# Kurulum scriptini çalıştır
-   ./setup.sh
-   ```
+### 1. Docker'ı kurun (eğer yoksa)
 
-Kurulum scripti şunları yapar:
-- Python3 ve PostgreSQL kontrolü
-- Virtual environment oluşturma
-- Gerekli paketleri kurma
-- Veritabanı oluşturma ve şema kurulumu
+**Linux:**
+```bash
+curl -fsSL https://get.docker.com -o get-docker.sh
+sudo sh get-docker.sh
+sudo usermod -aG docker $USER
+# Çıkış yapıp tekrar giriş yapın
+```
 
-### Çalıştırma
+**Windows/Mac:**
+[Docker Desktop](https://www.docker.com/products/docker-desktop) indirin ve kurun.
 
-   ```bash
-# Programı çalıştır
-   ./run.sh
-   ```
+### 2. Programı çalıştırın
 
-## 📋 Özellikler
+**Linux:**
+```bash
+./docker-run-with-db.sh
+```
+Direkt GUI açılır (X11 ile).
 
-- **Müşteri Yönetimi**: Müşteri ekleme, düzenleme, silme ve arama
-- **Ürün Yönetimi**: Ürün ve kategori yönetimi, stok takibi
-- **Satış İşlemleri**: Satış oluşturma, ödeme takibi, borç yönetimi
-- **Kasiyer Yönetimi**: Kasiyer ekleme, yetkilendirme, şifre yönetimi
-- **Raporlama**: Satış istatistikleri, stok raporları, borç takibi
-- **Güvenlik**: Şifre hashleme, stored procedures ile güvenli veritabanı işlemleri
+**Windows:**
+```cmd
+calistir.bat
+```
+(Çift tıklayın)
 
-## 🛠️ CLI Yönetim Aracı
+**Windows'ta iki seçenek:**
+1. **WSL2 kullanıyorsanız:** Direkt GUI açılır (Linux'taki gibi)
+2. **WSL2 yoksa:** Browser'da açılır (http://localhost:6080)
 
-Proje artık modüler bir CLI yönetim aracı ile yönetiliyor. Tüm yönetim işlemleri tek bir yerden yapılabilir:
+**Hepsi bu kadar!** Program otomatik olarak:
+- PostgreSQL container'ını başlatır
+- Uygulama container'ını başlatır
+- Veritabanını kurar
+- GUI'yi açar (Linux'ta direkt, Windows'ta WSL2 varsa direkt, yoksa browser'da)
+- Program kapandığında container'ları durdurur
 
-### Kurulum
+## Ne Oluyor?
+
+1. **PostgreSQL container'ı** otomatik başlar
+2. **Uygulama container'ı** otomatik başlar
+3. Veritabanı otomatik kurulur
+4. Program açılır
+
+**Her şey Docker içinde!** Host'ta hiçbir şey kurulu olmasına gerek yok.
+
+## Komutlar
 
 ```bash
-python3 src/cli.py setup
+# Başlat
+docker-compose up
+
+# Arka planda başlat
+docker-compose up -d
+
+# Durdur
+docker-compose down
+
+# Tüm verileri sil (dikkatli!)
+docker-compose down -v
+
+# Logları görüntüle
+docker-compose logs -f
 ```
 
-### Kasiyer Yönetimi
+## Sorun Giderme
+
+### X11 Hatası
 
 ```bash
-# Varsayılan kasiyerleri oluştur (Gülse ve Mustafa)
-python3 src/cli.py cashiers create-default
-
-# Yeni kasiyer oluştur
-python3 src/cli.py cashiers create -u admin -p pass123 --name "Admin User"
+xhost +local:docker
 ```
 
-### Veritabanı Yönetimi
+### Port Çakışması
 
-```bash
-# Stored procedures'ı yeniden yükle
-python3 src/cli.py database reload-procedures
-
-# Veritabanı durumunu kontrol et
-python3 src/cli.py database check
-
-# Mevcut şifreleri yeni SHA256 formatına güncelle (eski salt'lı şifreler için)
-python3 src/cli.py database update-passwords
-```
-
-### Programı Çalıştır
-
-```bash
-python3 src/cli.py run
-```
-
-## 📁 Proje Yapısı
-
-```
-ÖnMuhasebeProgramı/
-├── src/
-│   ├── cli.py              # CLI yönetim aracı
-│   ├── main.py              # Ana uygulama giriş noktası
-│   ├── config/
-│   │   └── database.py      # Veritabanı bağlantı yönetimi
-│   ├── models/              # Veri modelleri
-│   │   ├── customer.py
-│   │   ├── employee.py
-│   │   ├── product.py
-│   │   ├── sale.py
-│   │   └── payment.py
-│   ├── ui/                  # PyQt5 GUI pencereleri
-│   │   ├── main_window.py
-│   │   ├── login_window.py
-│   │   ├── customer_window.py
-│   │   ├── product_window.py
-│   │   └── ...
-│   ├── utils/               # Yardımcı fonksiyonlar
-│   │   ├── database_setup.py
-│   │   └── cashier_setup.py
-│   └── database/             # SQL dosyaları
-│       ├── tables.sql
-│       ├── triggers.sql
-│       └── procedures.sql
-├── assets/                   # İkonlar ve görseller
-├── requirements.txt          # Python bağımlılıkları
-├── setup.sh                  # Kurulum scripti
-└── run.sh                    # Çalıştırma scripti
-```
-
-## ⚙️ Yapılandırma
-
-Veritabanı ayarları `.env` dosyasında yapılır:
-
-```env
-DB_NAME=onmuhasebe
-DB_USER=postgres
-DB_PASSWORD=your_password
-DB_HOST=localhost
-DB_PORT=5432
-```
-
-## 📦 Bağımlılıklar
-
-- Python 3.8+
-- PostgreSQL 12+
-- PyQt5
-- psycopg2-binary
-- python-dotenv
-- numpy
-- opencv-python-headless
-- pyzbar
-
-## 🔧 Geliştirme
-
-### Virtual Environment
-
-```bash
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-```
-
-### Veritabanı Kurulumu
-
-```bash
-# Veritabanını oluştur ve şemayı yükle
-python3 src/cli.py setup
-```
-
-## 📝 Notlar
-
-- Tüm veritabanı işlemleri stored procedures ile yapılır (güvenlik)
-- Şifreler bcrypt ile hashlenir
-- Stok güncellemeleri otomatik trigger'lar ile yapılır
-- Gıda kategorisindeki ürünler için son kullanma tarihi zorunludur
-
-## 🐛 Sorun Giderme
+Eğer host'ta PostgreSQL çalışıyorsa, Docker PostgreSQL farklı bir network'te çalışır, sorun olmaz.
 
 ### Veritabanı Bağlantı Hatası
 
+PostgreSQL'in hazır olmasını bekleyin:
 ```bash
-# Veritabanı durumunu kontrol et
-python3 src/cli.py database check
-
-# PostgreSQL servisini başlat
-sudo systemctl start postgresql
+docker-compose logs postgres
 ```
 
-### Stored Procedures Hatası
 
-```bash
-# Procedures'ı yeniden yükle
-python3 src/cli.py database reload-procedures
-```
+## Platform Bağımsız
 
-## 📄 Lisans
+Bu Docker kurulumu şu platformlarda çalışır:
+- ✅ **Linux:** `./docker-run-with-db.sh` (direkt GUI)
+- ✅ **Windows:** `calistir.bat` (browser'da açılır - http://localhost:6080)
+- ✅ **Mac:** `./docker-run-with-db.sh` (browser'da açılır - http://localhost:6080)
 
-Bu proje özel kullanım içindir.
+**Tek bir tık, her platformda çalışır!**
 

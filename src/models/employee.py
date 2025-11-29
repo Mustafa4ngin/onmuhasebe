@@ -202,7 +202,7 @@ class Employee:
         try:
             cur.execute("""
                 SELECT * FROM employees
-                WHERE position = %s
+                WHERE LOWER(position) = LOWER(%s)
                 ORDER BY name
             """, (position,))
             return cur.fetchall()

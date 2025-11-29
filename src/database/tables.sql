@@ -4,6 +4,7 @@ DROP TABLE IF EXISTS sale_details CASCADE;
 DROP TABLE IF EXISTS sales CASCADE;
 DROP TABLE IF EXISTS products CASCADE;
 DROP TABLE IF EXISTS customers CASCADE;
+DROP TABLE IF EXISTS employees CASCADE;
 DROP TABLE IF EXISTS categories CASCADE;
 DROP VIEW IF EXISTS customer_statistics CASCADE;
 
@@ -38,6 +39,22 @@ CREATE TABLE IF NOT EXISTS products (
     min_stock_level INTEGER DEFAULT 0,
     category_id INTEGER REFERENCES categories(id),
     expiry_date DATE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS employees (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    username VARCHAR(100) UNIQUE,
+    password_hash TEXT,
+    phone VARCHAR(20),
+    email VARCHAR(100),
+    address TEXT,
+    position VARCHAR(50),
+    salary DECIMAL(10,2),
+    hire_date DATE DEFAULT CURRENT_DATE,
+    is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -107,22 +124,6 @@ FROM
     LEFT JOIN customer_debts cd ON c.id = cd.customer_id AND cd.status = 'active'
 GROUP BY
     c.id, c.name, c.phone, c.discount_rate, c.created_at;
-
-CREATE TABLE IF NOT EXISTS employees (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(100) NOT NULL,
-    username VARCHAR(100) UNIQUE,
-    password_hash TEXT,
-    phone VARCHAR(20),
-    email VARCHAR(100),
-    address TEXT,
-    position VARCHAR(50),
-    salary DECIMAL(10,2),
-    hire_date DATE DEFAULT CURRENT_DATE,
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
 
 -- Ürün satış istatistikleri view'ı
 CREATE OR REPLACE VIEW product_sales_statistics AS
