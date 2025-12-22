@@ -101,6 +101,58 @@ class Employee:
 
     @staticmethod
     def update(employee_id, name, phone=None, email=None, address=None,
+               position=None, salary=None, hire_date=None, password=None):
+        if not employee_id:
+            raise ValueError("Çalışan ID boş olamaz")
+        if not name or not name.strip():
+            raise ValueError("Çalışan adı boş olamaz")
+
+        conn, cur = None, None
+        try:
+            conn, cur = get_connection()
+
+            # Eğer şifre güncellenecekse
+            if password:
+                # Çalışanın bir kasiyer olup olmadığını kontrol et
+                cur.execute("SELECT username FROM employees WHERE id = %s", (employee_id,))
+                employee_data = cur.fetchone()
+                if employee_data and employee_data.get('username'):
+                    # Admin şifresini sormadan direkt şifreyi sıfırlıyoruz.
+                    # Bu, EmployeeDialog içindeki şifre kutucuğundan yapılan güncellemeler için.
+                    Employee.reset_password(employee_id, password)
+                else:
+                    # Kasiyer değilse şifre güncellemeyi engelle veya hata ver
+                    raise Exception("Sadece kasiyer çalışanların şifresi güncellenebilir.")
+
+            cur.execute("""
+                UPDATE employees
+                SET name = %s, phone = %s, email = %s, address = %s,
+                    position = %s, salary = %s, hire_date = %s
+                WHERE id = %s
+            """, (name.strip(), phone or None, email or None, address or None,
+                 position or None, salary, hire_date, employee_id))
+            if cur.rowcount == 0:
+                raise Exception("Güncellenecek çalışan bulunamadı")
+            conn.commit()
+            return True
+        except Exception as e:
+            if conn:
+                conn.rollback()
+            raise e
+        finally:
+            if cur:
+                try:
+                    cur.close()
+                except:
+                    pass
+            if conn:
+                try:
+                    conn.close()
+                except:
+                    pass
+
+    @staticmethod
+    def update_employee_details(employee_id, name, phone=None, email=None, address=None,
               position=None, salary=None, hire_date=None):
         if not employee_id:
             raise ValueError("Çalışan ID boş olamaz")
@@ -228,16 +280,18 @@ class Employee:
             """, (username.strip(), password))
             result = cur.fetchone()
             if result:
-                is_authenticated = result.get('is_authenticated') if isinstance(result, dict) else result[3]
+                is_authenticated = result.get('is_authenticated') if isinstance(result, dict) else result[4] # Index changed
                 if is_authenticated:
                     employee_id = result.get('employee_id') if isinstance(result, dict) else result[0]
                     employee_name = result.get('employee_name') if isinstance(result, dict) else result[1]
                     position = result.get('employee_position') if isinstance(result, dict) else result[2]
+                    role = result.get('employee_role') if isinstance(result, dict) else result[3] # New line for role
                     return {
                         'success': True,
                         'employee_id': employee_id,
                         'name': employee_name,
-                        'position': position
+                        'position': position,
+                        'role': role # Add role to the returned dictionary
                     }
             return {'success': False, 'message': 'Kullanıcı adı veya şifre hatalı'}
         except Exception as e:
@@ -350,3 +404,7 @@ class Employee:
         finally:
             cur.close()
             conn.close()
+
+    @staticmethod
+    def is_admin(role):
+        return role and role.lower() == 'admin'

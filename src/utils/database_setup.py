@@ -125,21 +125,32 @@ def check_schema_exists():
 def load_sql_file(sql_file_path):
     """SQL dosyasını yükle ve çalıştır"""
     try:
-        conn = psycopg2.connect(**DB_CONFIG)
-        conn.set_isolation_level(ISOLATION_LEVEL_AUTOCOMMIT)
-        cur = conn.cursor()
+        # psql komutu için ortam değişkenlerini hazırla
+        env = os.environ.copy()
+        env['PGHOST'] = DB_CONFIG['host']
+        env['PGPORT'] = DB_CONFIG['port']
+        env['PGUSER'] = DB_CONFIG['user']
+        env['PGPASSWORD'] = DB_CONFIG['password']
+        env['PGDATABASE'] = DB_CONFIG['dbname']
 
-        with open(sql_file_path, 'r', encoding='utf-8') as f:
-            sql_content = f.read()
-            cur.execute(sql_content)
+        result = subprocess.run(
+            ['psql', '-f', str(sql_file_path)],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True # Hata durumunda exception fırlat
+        )
 
-        cur.close()
-        conn.close()
-        return True, None
-    except psycopg2.Error as e:
-        return False, f"SQL yükleme hatası: {str(e)}"
+        if result.returncode == 0:
+            return True, None
+        else:
+            return False, result.stderr.strip()
+    except subprocess.CalledProcessError as e:
+        return False, f"SQL yükleme hatası (psql): {e.stderr.strip()}"
     except FileNotFoundError:
         return False, f"SQL dosyası bulunamadı: {sql_file_path}"
+    except Exception as e:
+        return False, f"Beklenmedik bir hata oluştu: {str(e)}"
 
 
 def setup_database_schema():

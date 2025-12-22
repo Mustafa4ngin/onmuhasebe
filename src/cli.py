@@ -7,33 +7,25 @@ import sys
 import os
 import argparse
 from pathlib import Path
+from dotenv import load_dotenv
 
 # Qt plugin path'ini en başta ayarla (Linux için)
 if os.name != 'nt':  # Windows değilse
-    # Önce venv'deki PyQt5'i kontrol et
+    # Sanal ortamın kök dizinini sys.prefix kullanarak güvenilir bir şekilde bul
+    venv_base_dir = Path(sys.prefix)
     python_version = f"{sys.version_info.major}.{sys.version_info.minor}"
-    project_root = Path(__file__).parent.parent.parent
-    venv_qt_plugin_dir = project_root / 'venv' / 'lib' / f'python{python_version}' / 'site-packages' / 'PyQt5' / 'Qt5' / 'plugins'
+    venv_qt_plugin_dir = venv_base_dir / 'lib' / f'python{python_version}' / 'site-packages' / 'PyQt5' / 'Qt5' / 'plugins'
     
     if venv_qt_plugin_dir.exists():
-        # Venv'deki PyQt5'i kullan
         qt_plugin_dir_abs = venv_qt_plugin_dir.resolve()
         os.environ['QT_PLUGIN_PATH'] = str(qt_plugin_dir_abs)
         os.environ['QT_QPA_PLATFORM_PLUGIN_PATH'] = str(qt_plugin_dir_abs / 'platforms')
         os.environ['QT_QPA_PLATFORM'] = 'xcb'
+        print(f"DEBUG: QT_PLUGIN_PATH ayarlandı: {os.environ['QT_PLUGIN_PATH']}")
+        print(f"DEBUG: QT_QPA_PLATFORM_PLUGIN_PATH ayarlandı: {os.environ['QT_QPA_PLATFORM_PLUGIN_PATH']}")
+        print(f"DEBUG: QT_QPA_PLATFORM ayarlandı: {os.environ['QT_QPA_PLATFORM']}")
     else:
-        # Sistem PyQt5'ini kullan
-        try:
-            import PyQt5
-            pyqt5_path = Path(PyQt5.__file__).parent
-            qt_plugin_dir = pyqt5_path / 'Qt5' / 'plugins'
-            if qt_plugin_dir.exists():
-                qt_plugin_dir_abs = qt_plugin_dir.resolve()
-                os.environ['QT_PLUGIN_PATH'] = str(qt_plugin_dir_abs)
-                os.environ['QT_QPA_PLATFORM_PLUGIN_PATH'] = str(qt_plugin_dir_abs / 'platforms')
-                os.environ['QT_QPA_PLATFORM'] = 'xcb'
-        except ImportError:
-            pass
+        print("Uyarı: Sanal ortamda PyQt5 eklentileri bulunamadı. Lütfen PyQt5'in doğru kurulduğundan emin olun.")
 
 # Proje root'unu path'e ekle
 PROJECT_ROOT = Path(__file__).parent.parent
@@ -45,6 +37,9 @@ from src.utils.database_setup import (
 )
 from src.utils.cashier_setup import create_default_cashiers, create_custom_cashier
 from src.config.database import test_connection
+from src.models.employee import Employee
+from src.utils.sample_data import populate_sample_data # Yeni eklendi
+from dotenv import load_dotenv
 
 
 def cmd_setup(args):
@@ -89,6 +84,8 @@ def cmd_setup(args):
         print("✓ Veritabanı şeması oluşturuldu")
     else:
         print("✓ Veritabanı şeması zaten mevcut")
+
+    populate_sample_data() # Örnek verileri ekle (her zaman çalışsın)
 
     print("\n" + "=" * 50)
     print("✓ Kurulum tamamlandı!")
@@ -179,10 +176,14 @@ def cmd_database(args):
 
 def cmd_run(args):
     """Programı çalıştır"""
-    import sys
     from PyQt5.QtWidgets import QApplication, QMessageBox
     from src.ui.main_window import MainWindow
     from src.config.database import test_connection
+
+    print(f"DEBUG: QT_PLUGIN_PATH = {os.environ.get('QT_PLUGIN_PATH')}")
+    print(f"DEBUG: QT_QPA_PLATFORM_PLUGIN_PATH = {os.environ.get('QT_QPA_PLATFORM_PLUGIN_PATH')}")
+    print(f"DEBUG: QT_QPA_PLATFORM = {os.environ.get('QT_QPA_PLATFORM')}")
+    print(f"DEBUG: sys.path = {sys.path}")
 
     try:
         app = QApplication(sys.argv)
@@ -200,7 +201,7 @@ def cmd_run(args):
             )
             return 1
 
-        main_window = MainWindow()
+        main_window = MainWindow(user_role='Admin') # Burayı admin rolüyle başlatıyoruz
         main_window.show()
         return app.exec_()
     except Exception as e:
@@ -209,6 +210,18 @@ def cmd_run(args):
         except:
             print(f"Hata: {e}")
         return 1
+
+
+def admin_reset_password_command(args):
+    try:
+        employee = Employee.get_by_username(args.username)
+        if employee:
+            Employee.reset_password(employee['id'], args.new_password)
+        else:
+            raise Exception(f"Kullanıcı '{args.username}' bulunamadı.")
+        print(f"Admin kullanıcı '{args.username}' şifresi başarıyla sıfırlandı.")
+    except Exception as e:
+        print(f"Hata: {e}")
 
 
 def main():
@@ -221,9 +234,10 @@ def main():
   %(prog)s setup                    # Kurulum yap
   %(prog)s cashiers create-default  # Varsayılan kasiyerleri oluştur
   %(prog)s cashiers create -u admin -p pass123  # Yeni kasiyer oluştur
-  %(prog)s database reload-procedures  # Procedures'ı yeniden yükle
+  %(prog)s database reload-procedures  # Procedures\'ı yeniden yükle
   %(prog)s database check            # Veritabanı durumunu kontrol et
   %(prog)s run                       # Programı çalıştır
+  %(prog)s admin reset-password admin yeni_sifre # Admin şifresini sıfırla
         """
     )
 
@@ -257,7 +271,7 @@ def main():
     db_parser = subparsers.add_parser('database', help='Veritabanı yönetimi')
     db_subparsers = db_parser.add_subparsers(dest='action', help='Veritabanı işlemleri')
 
-    # Procedures'ı yeniden yükle
+    # Procedures\'ı yeniden yükle
     reload_parser = db_subparsers.add_parser('reload-procedures', help='Stored procedures\'ı yeniden yükle')
     reload_parser.set_defaults(func=cmd_database)
 
@@ -273,6 +287,15 @@ def main():
     run_parser = subparsers.add_parser('run', help='Programı çalıştır')
     run_parser.set_defaults(func=cmd_run)
 
+    # Admin komutu (Yeni eklendi)
+    admin_parser = subparsers.add_parser('admin', help='Yönetici işlemleri')
+    admin_subparsers = admin_parser.add_subparsers(dest='admin_command')
+
+    admin_reset_password_parser = admin_subparsers.add_parser('reset-password', help='Admin şifresini sıfırla')
+    admin_reset_password_parser.add_argument('username', help='Admin kullanıcı adı')
+    admin_reset_password_parser.add_argument('new_password', help='Yeni admin şifresi')
+    admin_reset_password_parser.set_defaults(func=admin_reset_password_command)
+
     # Komutları parse et
     args = parser.parse_args()
 
@@ -285,5 +308,5 @@ def main():
 
 
 if __name__ == '__main__':
+    load_dotenv(PROJECT_ROOT / '.env') # .env dosyasını yükle
     sys.exit(main())
-

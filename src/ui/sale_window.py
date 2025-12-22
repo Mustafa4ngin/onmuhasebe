@@ -8,13 +8,14 @@ from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
 from PyQt5.QtCore import Qt, QSettings
 from PyQt5.QtGui import QFont
 
-BARCODE_SUPPORT = False
+BARCODE_SUPPORT = True # Varsayılan olarak Kapalı
 try:
     import cv2
     from pyzbar import pyzbar
-    BARCODE_SUPPORT = True
+    BARCODE_SUPPORT = True # Eğer import başarılı olursa Açık yap
 except ImportError:
-    pass
+    BARCODE_SUPPORT = True
+    print("Barkod modülleri (OpenCV/PyZbar) yüklenemedi.")
 
 from src.models.sale import Sale
 from src.models.customer import Customer
@@ -22,8 +23,9 @@ from src.models.product import Product
 from src.models.employee import Employee
 
 class SaleWindow(QWidget):
-    def __init__(self):
+    def __init__(self, user_role='Kasiyer'): # user_role eklendi
         super().__init__()
+        self.user_role = user_role # Rolü sakla
         self.init_ui()
         self.load_sales()
 
@@ -133,7 +135,7 @@ class SaleWindow(QWidget):
             self.table.setRowCount(0)
 
     def show_new_sale_dialog(self):
-        dialog = SaleDialog(self)
+        dialog = SaleDialog(self, user_role=self.user_role) # user_role ilet
         if dialog.exec_():
             self.load_sales()
 
@@ -157,17 +159,18 @@ class SaleWindow(QWidget):
             QMessageBox.critical(self, "Hata", f"Satış detayları yüklenirken hata: {str(e)}")
 
 class SaleDialog(QDialog):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, user_role='Kasiyer'): # user_role eklendi
         super().__init__(parent)
+        self.user_role = user_role # Rolü sakla
         self.setWindowTitle("Yeni Satış")
-        self.settings = QSettings('OnMuhasebe', 'BarkodOkuyucu')
+        self.settings = QSettings('OnMuhasebe', 'Ayarlar') # Ayar adı değiştirildi
         self.init_ui()
         self.products = []
         self.customer_discount = 0
 
     def init_ui(self):
         layout = QVBoxLayout(self)
-        self.setMinimumWidth(800)
+        self.setMinimumWidth(800)   
 
         form_layout = QFormLayout()
 
@@ -175,34 +178,40 @@ class SaleDialog(QDialog):
         self.cashier_combo = QComboBox()
         self.cashier_combo.addItem("- Kasiyer Seçin -", None)
         self.verified_cashier_id = None  # Şifre doğrulanmış kasiyer ID
-        
-        # Kasiyerleri yükle - hem 'Kasiyer' pozisyonundakileri hem de username'i olan aktif çalışanları göster
+
+        cashiers = [] # Başlangıçta boş bir liste tanımla
+
+        # Kasiyerleri yükle - 'Kasiyer' pozisyonundakileri al
         try:
-            cashiers = Employee.get_by_position('Kasiyer')
-            if not cashiers:
-                cashiers = []
-            
-            # Eğer kasiyer bulunamazsa, username'i olan aktif çalışanları da kontrol et
-            if not cashiers:
+            loaded_cashiers = Employee.get_by_position('Kasiyer')
+            if loaded_cashiers:
+                cashiers.extend(loaded_cashiers)
+        except Exception as e:
+            print(f"Kasiyer pozisyonundan yüklenirken hata oluştu: {e}")
+
+        # Eğer hala kasiyer bulunamazsa, username'i olan aktif çalışanları da kontrol et
+        if not cashiers:
+            try:
                 all_employees = Employee.get_all()
                 for emp in all_employees:
                     if emp.get('username') and emp.get('is_active', True):
                         cashiers.append(emp)
-            
-            for cashier in cashiers:
-                if cashier.get('is_active', True):  # Sadece aktif kasiyerler
-                    cashier_name = cashier.get('name', '')
-                    position = cashier.get('position', '')
-                    if position:
-                        display_name = f"{cashier_name} ({position})"
-                    else:
-                        display_name = cashier_name
-                    self.cashier_combo.addItem(
-                        display_name,
-                        cashier.get('id')
-                    )
-        except Exception as e:
-            print(f"Kasiyerler yüklenirken hata: {e}")
+            except Exception as e:
+                print(f"Tüm çalışanlar yüklenirken hata oluştu: {e}")
+
+        # QComboBox'a kasiyerleri ekle
+        for cashier in cashiers:
+            if cashier.get('is_active', True):  # Sadece aktif kasiyerler
+                cashier_name = cashier.get('name', '')
+                position = cashier.get('position', '')
+                if position:
+                    display_name = f"{cashier_name} ({position})"
+                else:
+                    display_name = cashier_name
+                self.cashier_combo.addItem(
+                    display_name,
+                    cashier.get('id')
+                )
         
         if self.cashier_combo.count() == 1:  # Sadece "- Kasiyer Seçin -" var
             QMessageBox.warning(
@@ -235,27 +244,30 @@ class SaleDialog(QDialog):
         # Ürün ekleme alanı
         product_layout = QHBoxLayout()
 
+        product_layout.addWidget(QLabel("Ürün:"))
         self.product_input = QLineEdit()
         self.product_input.setPlaceholderText("Ürün kodu veya barkod girin...")
         self.product_input.returnPressed.connect(self.handle_product_input)
-
-        self.quantity_spin = QSpinBox()
-        self.quantity_spin.setMinimum(1)
-        self.quantity_spin.setMaximum(1000)
+        product_layout.addWidget(self.product_input)
 
         if BARCODE_SUPPORT:
             barcode_button = QPushButton("Barkod Okut")
             barcode_button.clicked.connect(self.read_barcode)
             product_layout.addWidget(barcode_button)
-
-        product_layout.addWidget(QLabel("Ürün:"))
-        product_layout.addWidget(self.product_input)
+        
         product_layout.addWidget(QLabel("Miktar:"))
+        self.quantity_spin = QSpinBox()
+        self.quantity_spin.setMinimum(1)
+        self.quantity_spin.setMaximum(1000)
         product_layout.addWidget(self.quantity_spin)
 
         add_product_button = QPushButton("Ürün Ekle")
         add_product_button.clicked.connect(self.handle_product_input)
         product_layout.addWidget(add_product_button)
+
+        settings_button = QPushButton("IP Webcam Ayarları")
+        settings_button.clicked.connect(self.show_ip_settings_dialog)
+        product_layout.addWidget(settings_button)
 
         # Ürün bilgi etiketi
         self.product_info_label = QLabel()
@@ -307,27 +319,38 @@ class SaleDialog(QDialog):
         layout.addWidget(buttons)
 
     def read_barcode(self):
+        if not BARCODE_SUPPORT:
+            QMessageBox.warning(self, "Hata", "Barkod okuma kütüphaneleri (OpenCV veya PyZbar) yüklü değil.")
+            return
+        # 'cap' değişkenini try bloğundan önce tanımlayalım ki finally bloğunda hata vermesin
+        cap = None 
+        
         try:
             # IP Webcam URL'si
             ip_address = self.settings.value('ip_address', '')
             if not ip_address:
-                QMessageBox.warning(self, "Uyarı", "Lütfen önce IP ayarlarını yapın!")
-                return
+                self.show_ip_settings_dialog()
+                ip_address = self.settings.value('ip_address', '')
+                if not ip_address:
+                    return
 
             url = f'http://{ip_address}:8080/video'
+            
+            # DÜZELTME BURADA: cv2.CAP_GSTREAMER kaldırıldı.
             cap = cv2.VideoCapture(url)
 
             if not cap.isOpened():
-                QMessageBox.warning(self, "Uyarı", "IP Webcam bağlantısı kurulamadı!")
+                QMessageBox.warning(self, "Uyarı", "IP Webcam bağlantısı kurulamadı! IP adresini ve telefonun açık olduğunu kontrol edin.")
                 return
 
             window_name = 'Barkod Okuyucu (ESC ile çık)'
             cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
 
             start_time = time.time()
-            while time.time() - start_time < 30:  # 30 saniye süre
+            while time.time() - start_time < 30:
                 ret, frame = cap.read()
                 if not ret:
+                    print("Görüntü alınamadı, akış kesilmiş olabilir.")
                     break
 
                 cv2.imshow(window_name, frame)
@@ -340,21 +363,28 @@ class SaleDialog(QDialog):
                     barcode_data = barcode.data.decode('utf-8')
                     self.product_input.setText(barcode_data)
                     self.handle_product_input()
+                    # Barkod okununca döngüden çık
                     break
-
-                if barcodes:
+                
+                if barcodes: 
                     break
 
         except Exception as e:
             QMessageBox.critical(self, "Hata", f"Barkod okuma hatası: {str(e)}")
 
         finally:
-            if 'cap' in locals():
+            if cap is not None:
                 cap.release()
-            cv2.destroyAllWindows()
-            for i in range(5):
-                cv2.waitKey(1)
-
+            
+            # cv2 yüklü değilse destroyAllWindows hata verebilir, kontrol edelim
+            if BARCODE_SUPPORT:
+                try:
+                    cv2.destroyAllWindows()
+                    # Linux'ta pencerenin tam kapanması için bazen waitKey gerekir
+                    for i in range(5):
+                        cv2.waitKey(1)
+                except:
+                    pass
     def handle_product_input(self):
         code = self.product_input.text().strip()
         if not code:
@@ -510,12 +540,19 @@ class SaleDialog(QDialog):
         try:
             # Stok kontrolü
             quantity = self.quantity_spin.value()
-            if quantity > product['stock_quantity']:
+            # Stok kontrolü
+            if product['stock_quantity'] - quantity < 0:
                 QMessageBox.warning(
                     self, "Uyarı",
-                    f"Stokta yeterli ürün yok! Mevcut stok: {product['stock_quantity']}"
+                    f"Mevcut stok ({product['stock_quantity']}) satın almak istediğiniz adetten ({quantity}) az olduğu için ürün eklenemez."
                 )
                 return
+            elif product['stock_quantity'] - quantity < product['min_stock_level']:
+                QMessageBox.warning(
+                    self, "Uyarı",
+                    f"Ürün \'{product['name']}\' minimum stok miktarının ({product['min_stock_level']}) altına düşüyor! Mevcut stok: {product['stock_quantity']}, Satış sonrası stok: {product['stock_quantity'] - quantity}"
+                )
+            
 
             discount = float(self.customer_discount)
             unit_price = float(product['unit_price'])
@@ -665,6 +702,21 @@ class SaleDialog(QDialog):
         except Exception as e:
             QMessageBox.critical(self, "Hata", f"Satış kaydedilirken hata oluştu: {str(e)}")
 
+
+    def show_ip_settings_dialog(self):
+        current_ip = self.settings.value('ip_address', '')
+        ip_address, ok = QInputDialog.getText(
+            self,
+            "IP Webcam Ayarları",
+            "Lütfen IP Webcam uygulamasının IP adresini girin (örn: 192.168.1.100):",
+            QLineEdit.Normal,
+            current_ip
+        )
+        if ok and ip_address:
+            self.settings.setValue('ip_address', ip_address)
+            QMessageBox.information(self, "Başarılı", "IP adresi kaydedildi.")
+        elif ok and not ip_address:
+            QMessageBox.warning(self, "Uyarı", "IP adresi boş bırakılamaz.")
 
 class SaleDetailsDialog(QDialog):
     def __init__(self, parent=None, sale=None):

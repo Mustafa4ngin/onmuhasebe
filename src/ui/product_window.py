@@ -16,11 +16,13 @@ except ImportError:
     pass
 
 from src.models.product import Product
-
+from src.models.employee import Employee
+from src.ui.employee_window import AdminPasswordDialog
 
 class ProductWindow(QWidget):
-    def __init__(self):
+    def __init__(self, user_role='Kasiyer'):
         super().__init__()
+        self.user_role = user_role
         self.barcode_reader = None
         self.settings = QSettings('OnMuhasebe', 'BarkodOkuyucu')
         self.init_ui()
@@ -39,16 +41,15 @@ class ProductWindow(QWidget):
         add_button = QPushButton("Yeni Ürün")
         add_button.clicked.connect(self.show_add_dialog)
 
+        warnings_button = QPushButton("Uyarılar")
+        warnings_button.clicked.connect(self.show_warnings)
+        
+        top_layout.addWidget(self.search_input)
+        top_layout.addWidget(add_button)
         if BARCODE_SUPPORT:
             barcode_button = QPushButton("Barkod Okut")
             barcode_button.clicked.connect(self.start_barcode_reader)
             top_layout.addWidget(barcode_button)
-
-        warnings_button = QPushButton("Uyarılar")
-        warnings_button.clicked.connect(self.show_warnings)
-
-        top_layout.addWidget(self.search_input)
-        top_layout.addWidget(add_button)
         top_layout.addWidget(warnings_button)
 
         # IP ayarları butonu
@@ -59,17 +60,70 @@ class ProductWindow(QWidget):
 
         # Tablo
         self.table = QTableWidget()
-        self.table.setColumnCount(9)
+        self.table.setColumnCount(10)
         self.table.setHorizontalHeaderLabels([
-            "ID", "Kod", "Ad", "Açıklama", "Birim Fiyat",
+            "Sil", "ID", "Kod", "Ad", "Açıklama", "Birim Fiyat",
             "Stok Miktarı", "Kategori", "Son Kullanma", "Durum"
         ])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.setContextMenuPolicy(Qt.CustomContextMenu) # Yeni eklendi
+        self.table.customContextMenuRequested.connect(self.show_context_menu) # Yeni eklendi
         self.table.doubleClicked.connect(self.show_edit_dialog)
 
         layout.addLayout(top_layout)
         layout.addWidget(self.table)
+
+    def show_context_menu(self, position):
+        """Sağ tıklama menüsü göster"""
+        if self.table.itemAt(position) is None:
+            return
+
+        row = self.table.itemAt(position).row()
+        product_id = int(self.table.item(row, 1).text())
+
+        menu = QMenu(self)
+
+        if Employee.is_admin(self.user_role):
+            edit_action = menu.addAction("Düzenle")
+            delete_action = menu.addAction("Sil")
+
+            edit_action.triggered.connect(lambda: self.show_edit_dialog_by_id(product_id))
+            delete_action.triggered.connect(lambda: self.delete_product(product_id))
+
+        menu.exec_(self.table.viewport().mapToGlobal(position))
+
+    def show_edit_dialog_by_id(self, product_id):
+        """ID'ye göre düzenleme dialogunu göster"""
+        product = Product.get_by_id(product_id)
+        if product:
+            dialog = ProductDialog(self, product)
+            if dialog.exec_():
+                try:
+                    product_data = dialog.get_product_data()
+                    Product.update(product_id=product_id, **product_data)
+                    self.load_products()
+                    QMessageBox.information(self, "Başarılı", "Ürün başarıyla güncellendi.")
+                except Exception as e:
+                    QMessageBox.critical(self, "Hata", f"Ürün güncellenirken hata oluştu: {str(e)}")
+        else:
+            QMessageBox.warning(self, "Uyarı", "Ürün bulunamadı!")
+
+    def delete_product(self, product_id):
+        """Ürünü silme işlemi"""
+        reply = QMessageBox.question(
+            self, "Ürünü Sil",
+            "Ürünü silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+        )
+
+        if reply == QMessageBox.Yes:
+            try:
+                Product.delete(product_id)
+                QMessageBox.information(self, "Başarılı", "Ürün başarıyla silindi.")
+                self.load_products()
+            except Exception as e:
+                QMessageBox.critical(self, "Hata", f"Ürün silinirken hata oluştu: {str(e)}")
 
     def show_ip_settings(self):
         ip_address, ok = QInputDialog.getText(
@@ -88,23 +142,29 @@ class ProductWindow(QWidget):
             self.table.setRowCount(len(products))
 
             for row, product in enumerate(products):
-                self.table.setItem(row, 0, QTableWidgetItem(str(product['id'])))
-                self.table.setItem(row, 1, QTableWidgetItem(product['code']))
-                self.table.setItem(row, 2, QTableWidgetItem(product['name']))
-                self.table.setItem(row, 3, QTableWidgetItem(product['description'] or ''))
-                self.table.setItem(row, 4, QTableWidgetItem(f"{product['unit_price']:.2f}"))
-                self.table.setItem(row, 5, QTableWidgetItem(str(product['stock_quantity'])))
-                self.table.setItem(row, 6, QTableWidgetItem(product['category_name']))
+                delete_btn = QPushButton("Sil")
+                delete_btn.setFixedWidth(40)  # Genişliği ayarla
+                delete_btn.setStyleSheet("background-color: red; color: white;")  # Rengi ayarla
+                delete_btn.clicked.connect(lambda checked, prod_id=product['id']: self.delete_product(prod_id))
+                self.table.setCellWidget(row, 0, delete_btn)
+
+                self.table.setItem(row, 1, QTableWidgetItem(str(product['id'])))
+                self.table.setItem(row, 2, QTableWidgetItem(product['code']))
+                self.table.setItem(row, 3, QTableWidgetItem(product['name']))
+                self.table.setItem(row, 4, QTableWidgetItem(product['description'] or ''))
+                self.table.setItem(row, 5, QTableWidgetItem(f"{product['unit_price']:.2f}"))
+                self.table.setItem(row, 6, QTableWidgetItem(str(product['stock_quantity'])))
+                self.table.setItem(row, 7, QTableWidgetItem(product['category_name']))
 
                 # Son kullanma tarihi
                 expiry_date = product.get('expiry_date')
-                self.table.setItem(row, 7, QTableWidgetItem(str(expiry_date) if expiry_date else ''))
+                self.table.setItem(row, 8, QTableWidgetItem(str(expiry_date) if expiry_date else ''))
 
                 # Durum
                 if expiry_date and (expiry_date - datetime.now().date()).days <= 1:
-                    self.table.setItem(row, 8, QTableWidgetItem("⚠️ Son Kullanma Yakın"))
+                    self.table.setItem(row, 9, QTableWidgetItem("⚠️ Son Kullanma Yakın"))
                 else:
-                    self.table.setItem(row, 8, QTableWidgetItem("Normal"))
+                    self.table.setItem(row, 9, QTableWidgetItem("Normal"))
         except Exception as e:
             QMessageBox.critical(self, "Hata", f"Ürünler yüklenirken hata oluştu: {str(e)}")
 
@@ -117,21 +177,27 @@ class ProductWindow(QWidget):
 
         self.table.setRowCount(len(products))
         for row, product in enumerate(products):
-            self.table.setItem(row, 0, QTableWidgetItem(str(product['id'])))
-            self.table.setItem(row, 1, QTableWidgetItem(product['code']))
-            self.table.setItem(row, 2, QTableWidgetItem(product['name']))
-            self.table.setItem(row, 3, QTableWidgetItem(product['description'] or ''))
-            self.table.setItem(row, 4, QTableWidgetItem(f"{product['unit_price']:.2f}"))
-            self.table.setItem(row, 5, QTableWidgetItem(str(product['stock_quantity'])))
-            self.table.setItem(row, 6, QTableWidgetItem(product['category_name']))
+            delete_btn = QPushButton("Sil")
+            delete_btn.setFixedWidth(40)
+            delete_btn.setStyleSheet("background-color: red; color: white;")
+            delete_btn.clicked.connect(lambda checked, prod_id=product['id']: self.delete_product(prod_id))
+            self.table.setCellWidget(row, 0, delete_btn)
+
+            self.table.setItem(row, 1, QTableWidgetItem(str(product['id'])))
+            self.table.setItem(row, 2, QTableWidgetItem(product['code']))
+            self.table.setItem(row, 3, QTableWidgetItem(product['name']))
+            self.table.setItem(row, 4, QTableWidgetItem(product['description'] or ''))
+            self.table.setItem(row, 5, QTableWidgetItem(f"{product['unit_price']:.2f}"))
+            self.table.setItem(row, 6, QTableWidgetItem(str(product['stock_quantity'])))
+            self.table.setItem(row, 7, QTableWidgetItem(product['category_name']))
 
             expiry_date = product.get('expiry_date')
-            self.table.setItem(row, 7, QTableWidgetItem(str(expiry_date) if expiry_date else ''))
+            self.table.setItem(row, 8, QTableWidgetItem(str(expiry_date) if expiry_date else ''))
 
             if expiry_date and (expiry_date - datetime.now().date()).days <= 1:
-                self.table.setItem(row, 8, QTableWidgetItem("⚠️ Son Kullanma Yakın"))
+                self.table.setItem(row, 9, QTableWidgetItem("⚠️ Son Kullanma Yakın"))
             else:
-                self.table.setItem(row, 8, QTableWidgetItem("Normal"))
+                self.table.setItem(row, 9, QTableWidgetItem("Normal"))
 
     def start_barcode_reader(self):
         try:
@@ -166,6 +232,7 @@ class ProductWindow(QWidget):
 
                 # Görüntüyü göster
                 cv2.imshow(window_name, frame)
+                cv2.setWindowProperty(window_name, cv2.WND_PROP_TOPMOST, 1)
                 key = cv2.waitKey(1)
                 if key == 27:  # ESC tuşu
                     break
@@ -199,13 +266,14 @@ class ProductWindow(QWidget):
     def show_warnings(self):
         try:
             expiring_products = Product.get_expiring_products()
-            dialog = WarningsDialog(self, expiring_products)
+            low_stock_products = Product.get_low_stock_products()
+            dialog = WarningsDialog(self, expiring_products, low_stock_products)
             dialog.exec_()
         except Exception as e:
             QMessageBox.critical(self, "Hata", f"Uyarılar yüklenirken hata oluştu: {str(e)}")
 
     def show_add_dialog(self):
-        dialog = ProductDialog(self)
+        dialog = ProductDialog(self, user_role=self.user_role)
         if dialog.exec_():
             try:
                 product_data = dialog.get_product_data()
@@ -217,7 +285,7 @@ class ProductWindow(QWidget):
 
     def show_edit_dialog(self, index):
         try:
-            item = self.table.item(index.row(), 0)
+            item = self.table.item(index.row(), 1)
             if not item or not item.text():
                 QMessageBox.warning(self, "Uyarı", "Ürün bilgisi alınamadı!")
                 return
@@ -226,7 +294,7 @@ class ProductWindow(QWidget):
             product = Product.get_by_id(product_id)
 
             if product:
-                dialog = ProductDialog(self, product)
+                dialog = ProductDialog(self, product, user_role=self.user_role)
                 if dialog.exec_():
                     try:
                         product_data = dialog.get_product_data()
@@ -244,10 +312,13 @@ class ProductWindow(QWidget):
 
 
 class ProductDialog(QDialog):
-    def __init__(self, parent=None, product=None):
+    def __init__(self, parent=None, product=None, user_role='Kasiyer'):
         super().__init__(parent)
         self.product = product
+        self.user_role = user_role
         self.settings = QSettings('OnMuhasebe', 'BarkodOkuyucu')
+        self.cap = None # Kamera nesnesi
+        self.window_name = 'Barkod Okuyucu (ESC ile çık)'
         self.init_ui()
 
     def init_ui(self):
@@ -335,29 +406,31 @@ class ProductDialog(QDialog):
 
     def read_barcode(self):
         try:
-            # IP Webcam URL'si
             ip_address = self.settings.value('ip_address', '')
             if not ip_address:
                 QMessageBox.warning(self, "Uyarı", "Lütfen önce IP ayarlarını yapın!")
                 return
 
             url = f'http://{ip_address}:8080/video'
-            cap = cv2.VideoCapture(url)
 
-            if not cap.isOpened():
+            if not self.cap or not self.cap.isOpened():
+                self.cap = cv2.VideoCapture(url)
+
+            if not self.cap.isOpened():
                 QMessageBox.warning(self, "Uyarı", "IP Webcam bağlantısı kurulamadı!")
+                self.cap = None
                 return
 
-            window_name = 'Barkod Okuyucu (ESC ile çık)'
-            cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
+            cv2.namedWindow(self.window_name, cv2.WINDOW_NORMAL)
 
             start_time = time.time()
             while time.time() - start_time < 30:  # 30 saniye süre
-                ret, frame = cap.read()
+                ret, frame = self.cap.read()
                 if not ret:
                     break
 
-                cv2.imshow(window_name, frame)
+                cv2.imshow(self.window_name, frame)
+                cv2.setWindowProperty(self.window_name, cv2.WND_PROP_TOPMOST, 1)
                 key = cv2.waitKey(1)
                 if key == 27:  # ESC tuşu
                     break
@@ -375,8 +448,9 @@ class ProductDialog(QDialog):
             QMessageBox.critical(self, "Hata", f"Barkod okuma hatası: {str(e)}")
 
         finally:
-            if 'cap' in locals():
-                cap.release()
+            if self.cap:
+                self.cap.release()
+                self.cap = None
             cv2.destroyAllWindows()
             for i in range(5):
                 cv2.waitKey(1)
@@ -414,21 +488,31 @@ class ProductDialog(QDialog):
     def accept(self):
         if not self.validate():
             return
+
+        if not Employee.is_admin(self.user_role):
+            dialog = AdminPasswordDialog(self)
+            if dialog.exec_() != QDialog.Accepted:
+                QMessageBox.warning(self, "Yetkilendirme Başarısız", "Bu işlemi yapmak için yönetici yetkisi gerekiyor.")
+                return
         super().accept()
 
 
 class WarningsDialog(QDialog):
-    def __init__(self, parent=None, expiring_products=None):
+    def __init__(self, parent=None, expiring_products=None, low_stock_products=None):
         super().__init__(parent)
         self.expiring_products = expiring_products
+        self.low_stock_products = low_stock_products
         self.init_ui()
 
     def init_ui(self):
         self.setWindowTitle("Ürün Uyarıları")
         layout = QVBoxLayout(self)
 
+        has_warnings = False
+
         # Son kullanma tarihi yaklaşan ürünler
         if self.expiring_products:
+            has_warnings = True
             expiring_group = QGroupBox("Son Kullanma Tarihi Yaklaşan Ürünler")
             expiring_layout = QVBoxLayout()
 
@@ -441,7 +525,24 @@ class WarningsDialog(QDialog):
 
             expiring_group.setLayout(expiring_layout)
             layout.addWidget(expiring_group)
-        else:
+
+        # Minimum stok seviyesinin altında olan ürünler
+        if self.low_stock_products:
+            has_warnings = True
+            low_stock_group = QGroupBox("Minimum Stok Seviyesinin Altındaki Ürünler")
+            low_stock_layout = QVBoxLayout()
+
+            for product in self.low_stock_products:
+                label = QLabel(
+                    f"{product['name']} - Mevcut Stok: {product['stock_quantity']}\n"
+                    f"Minimum Stok Seviyesi: {product['min_stock_level']}"
+                )
+                low_stock_layout.addWidget(label)
+
+            low_stock_group.setLayout(low_stock_layout)
+            layout.addWidget(low_stock_group)
+
+        if not has_warnings:
             layout.addWidget(QLabel("Uyarı bulunmamaktadır."))
 
         close_button = QPushButton("Kapat")

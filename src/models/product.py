@@ -240,13 +240,10 @@ class Product:
     def delete_category(category_id):
         conn, cur = get_connection()
         try:
-            # Önce kategoriye ait ürünleri kontrol et
-            cur.execute("SELECT COUNT(*) FROM products WHERE category_id = %s", (category_id,))
-            result = cur.fetchone()
-            count = result[0] if isinstance(result, (dict, tuple, list)) else (result.get('count') if isinstance(result, dict) else result)
-            if count and count > 0:
-                raise Exception("Bu kategoriye ait ürünler var. Önce ürünleri silmelisiniz.")
+            # Önce kategoriye ait ürünleri sil
+            cur.execute("DELETE FROM products WHERE category_id = %s", (category_id,))
 
+            # Sonra kategoriyi sil
             cur.execute("DELETE FROM categories WHERE id = %s", (category_id,))
             conn.commit()
             return True

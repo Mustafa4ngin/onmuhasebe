@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS employees (
     email VARCHAR(100),
     address TEXT,
     position VARCHAR(50),
+    role VARCHAR(50) DEFAULT 'Kasiyer',
     salary DECIMAL(10,2),
     hire_date DATE DEFAULT CURRENT_DATE,
     is_active BOOLEAN DEFAULT TRUE,

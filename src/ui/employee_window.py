@@ -7,8 +7,9 @@ from PyQt5.QtCore import Qt, QDate
 from src.models.employee import Employee
 
 class EmployeeWindow(QWidget):
-    def __init__(self):
+    def __init__(self, user_role='Kasiyer'): # Varsayılan olarak Kasiyer rolü
         super().__init__()
+        self.user_role = user_role
         self.init_ui()
         self.load_employees()
 
@@ -28,11 +29,13 @@ class EmployeeWindow(QWidget):
         top_layout.addWidget(self.search_input)
         top_layout.addWidget(add_button)
 
+        # Admin değilse Yeni Çalışan butonunu devre dışı bırak
+
         # Tablo
         self.table = QTableWidget()
-        self.table.setColumnCount(9)
+        self.table.setColumnCount(10)
         self.table.setHorizontalHeaderLabels([
-            "ID", "Ad", "Kullanıcı Adı", "Telefon", "E-posta", "Pozisyon", "Maaş", "Durum", "İşe Giriş"
+            "Sil", "ID", "Ad", "Kullanıcı Adı", "Telefon", "E-posta", "Pozisyon", "Maaş", "Durum", "İşe Giriş"
         ])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
@@ -50,16 +53,22 @@ class EmployeeWindow(QWidget):
             self.table.setRowCount(len(employees))
 
             for row, employee in enumerate(employees):
-                self.table.setItem(row, 0, QTableWidgetItem(str(employee['id'])))
-                self.table.setItem(row, 1, QTableWidgetItem(employee['name']))
-                self.table.setItem(row, 2, QTableWidgetItem(employee.get('username') or '-'))
-                self.table.setItem(row, 3, QTableWidgetItem(employee['phone'] or ''))
-                self.table.setItem(row, 4, QTableWidgetItem(employee['email'] or ''))
-                self.table.setItem(row, 5, QTableWidgetItem(employee['position'] or ''))
-                self.table.setItem(row, 6, QTableWidgetItem(f"{employee['salary']:.2f}" if employee['salary'] else ''))
+                delete_btn = QPushButton("Sil")
+                delete_btn.setFixedWidth(40) # Genişliği ayarla
+                delete_btn.setStyleSheet("background-color: red; color: white;") # Rengi ayarla
+                delete_btn.clicked.connect(lambda checked, emp_id=employee['id']: self.delete_employee(emp_id))
+                self.table.setCellWidget(row, 0, delete_btn)
+
+                self.table.setItem(row, 1, QTableWidgetItem(str(employee['id'])))
+                self.table.setItem(row, 2, QTableWidgetItem(employee['name']))
+                self.table.setItem(row, 3, QTableWidgetItem(employee.get('username') or '-'))
+                self.table.setItem(row, 4, QTableWidgetItem(employee['phone'] or ''))
+                self.table.setItem(row, 5, QTableWidgetItem(employee['email'] or ''))
+                self.table.setItem(row, 6, QTableWidgetItem(employee['position'] or ''))
+                self.table.setItem(row, 7, QTableWidgetItem(f"{employee['salary']:.2f}" if employee['salary'] else ''))
                 status = "Aktif" if employee.get('is_active', True) else "Pasif"
-                self.table.setItem(row, 7, QTableWidgetItem(status))
-                self.table.setItem(row, 8, QTableWidgetItem(str(employee['hire_date'])))
+                self.table.setItem(row, 8, QTableWidgetItem(status))
+                self.table.setItem(row, 9, QTableWidgetItem(str(employee['hire_date'])))
         except Exception as e:
             QMessageBox.critical(self, "Hata", f"Çalışanlar yüklenirken hata oluştu: {str(e)}")
 
@@ -72,45 +81,73 @@ class EmployeeWindow(QWidget):
 
         self.table.setRowCount(len(employees))
         for row, employee in enumerate(employees):
-            self.table.setItem(row, 0, QTableWidgetItem(str(employee['id'])))
-            self.table.setItem(row, 1, QTableWidgetItem(employee['name']))
-            self.table.setItem(row, 2, QTableWidgetItem(employee.get('username') or '-'))
-            self.table.setItem(row, 3, QTableWidgetItem(employee['phone'] or ''))
-            self.table.setItem(row, 4, QTableWidgetItem(employee['email'] or ''))
-            self.table.setItem(row, 5, QTableWidgetItem(employee['position'] or ''))
-            self.table.setItem(row, 6, QTableWidgetItem(f"{employee['salary']:.2f}" if employee['salary'] else ''))
-            status = "Aktif" if employee.get('is_active', True) else "Pasif"
-            self.table.setItem(row, 7, QTableWidgetItem(status))
-            self.table.setItem(row, 8, QTableWidgetItem(str(employee['hire_date'])))
+            delete_btn = QPushButton("Sil")
+            delete_btn.setFixedWidth(40)
+            delete_btn.setStyleSheet("background-color: red; color: white;")
+            delete_btn.clicked.connect(lambda checked, emp_id=employee['id']: self.delete_employee(emp_id))
+            self.table.setCellWidget(row, 0, delete_btn)
 
+            self.table.setItem(row, 1, QTableWidgetItem(str(employee['id'])))
+            self.table.setItem(row, 2, QTableWidgetItem(employee['name']))
+            self.table.setItem(row, 3, QTableWidgetItem(employee.get('username') or '-'))
+            self.table.setItem(row, 4, QTableWidgetItem(employee['phone'] or ''))
+            self.table.setItem(row, 5, QTableWidgetItem(employee['email'] or ''))
+            self.table.setItem(row, 6, QTableWidgetItem(employee['position'] or ''))
+            self.table.setItem(row, 7, QTableWidgetItem(f"{employee['salary']:.2f}" if employee['salary'] else ''))
+            status = "Aktif" if employee.get('is_active', True) else "Pasif"
+            self.table.setItem(row, 8, QTableWidgetItem(status))
+            self.table.setItem(row, 9, QTableWidgetItem(str(employee['hire_date'])))
     def show_context_menu(self, position):
         """Sağ tıklama menüsü göster"""
         if self.table.itemAt(position) is None:
             return
 
         row = self.table.itemAt(position).row()
-        employee_id = int(self.table.item(row, 0).text())
+        employee_id = int(self.table.item(row, 1).text())
         employee = Employee.get_by_id(employee_id)
 
         menu = QMenu(self)
 
-        edit_action = menu.addAction("Düzenle")
-        edit_action.triggered.connect(lambda: self.show_edit_dialog_by_row(row))
+        # Sadece adminler düzenleme, şifre sıfırlama ve durum değiştirme yapabilir
+        if Employee.is_admin(self.user_role):
+            edit_action = menu.addAction("Düzenle")
+            edit_action.triggered.connect(lambda: self.show_edit_dialog_by_row(row))
 
-        menu.addSeparator()
+            menu.addSeparator()
 
-        if employee.get('username'):
-            reset_password_action = menu.addAction("Şifre Sıfırla")
-            reset_password_action.triggered.connect(lambda: self.show_reset_password_dialog(employee_id))
+            if employee.get('username'):
+                reset_password_action = menu.addAction("Şifre Sıfırla")
+                reset_password_action.triggered.connect(lambda: self.show_reset_password_dialog(employee_id))
 
-        menu.addSeparator()
+            menu.addSeparator()
 
-        is_active = employee.get('is_active', True)
-        status_text = "Pasif Yap" if is_active else "Aktif Yap"
-        status_action = menu.addAction(status_text)
-        status_action.triggered.connect(lambda: self.toggle_employee_status(employee_id, not is_active))
+            is_active = employee.get('is_active', True)
+            status_text = "Pasif Yap" if is_active else "Aktif Yap"
+            status_action = menu.addAction(status_text)
+            status_action.triggered.connect(lambda: self.toggle_employee_status(employee_id, not is_active))
+
+            menu.addSeparator()
+
+            delete_action = menu.addAction("Sil")
+            delete_action.triggered.connect(lambda: self.delete_employee(employee_id))
 
         menu.exec_(self.table.viewport().mapToGlobal(position))
+
+    def delete_employee(self, employee_id):
+        """Çalışanı silme işlemi"""
+        reply = QMessageBox.question(
+            self, "Çalışanı Sil",
+            "Çalışanı silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+        )
+
+        if reply == QMessageBox.Yes:
+            try:
+                Employee.delete(employee_id)
+                QMessageBox.information(self, "Başarılı", "Çalışan başarıyla silindi.")
+                self.load_employees()
+            except Exception as e:
+                QMessageBox.critical(self, "Hata", f"Çalışan silinirken hata oluştu: {str(e)}")
 
     def show_reset_password_dialog(self, employee_id):
         """Şifre sıfırlama dialogu"""
@@ -171,8 +208,7 @@ class EmployeeWindow(QWidget):
         self.show_edit_dialog_by_row(row)
 
     def show_edit_dialog_by_row(self, row):
-        """Satır numarasına göre düzenleme dialogunu göster"""
-        employee_id = int(self.table.item(row, 0).text())
+        employee_id = int(self.table.item(row, 1).text())
         employee = Employee.get_by_id(employee_id)
 
         if employee:
@@ -187,7 +223,8 @@ class EmployeeWindow(QWidget):
                         address=None,
                         position=dialog.position_input.text() or None,
                         salary=dialog.salary_input.value() if dialog.salary_input.value() > 0 else None,
-                        hire_date=dialog.hire_date_input.date().toPyDate()
+                        hire_date=dialog.hire_date_input.date().toPyDate(),
+                        password=dialog.password_input.text() if dialog.password_input.text() else None
                     )
                     self.load_employees()
                     QMessageBox.information(self, "Başarılı", "Çalışan başarıyla güncellendi.")
@@ -195,9 +232,10 @@ class EmployeeWindow(QWidget):
                     QMessageBox.critical(self, "Hata", f"Çalışan güncellenirken hata oluştu: {str(e)}")
 
 class EmployeeDialog(QDialog):
-    def __init__(self, parent=None, employee=None):
+    def __init__(self, parent=None, employee=None, user_role='Kasiyer'):
         super().__init__(parent)
         self.employee = employee
+        self.user_role = user_role
         self.init_ui()
 
     def init_ui(self):
@@ -215,6 +253,7 @@ class EmployeeDialog(QDialog):
         self.salary_input = QDoubleSpinBox()
         self.salary_input.setMaximum(100000)
         self.salary_input.setDecimals(2)
+
         self.hire_date_input = QDateEdit()
         self.hire_date_input.setCalendarPopup(True)
         self.hire_date_input.setDate(QDate.currentDate())
@@ -233,13 +272,12 @@ class EmployeeDialog(QDialog):
             if self.employee['hire_date']:
                 self.hire_date_input.setDate(QDate.fromString(str(self.employee['hire_date']), Qt.ISODate))
         else:
-            self.password_input.setPlaceholderText("Kasiyer için şifre girin (opsiyonel)")
+            self.password_input.setPlaceholderText("Kasiyer için şifre girin (zorunlu)")
 
         # Form alanlarını ekle
         layout.addRow("Ad:", self.name_input)
         layout.addRow("Kullanıcı Adı:", self.username_input)
-        if not self.employee:  # Yeni çalışan eklerken şifre göster
-            layout.addRow("Şifre:", self.password_input)
+        layout.addRow("Şifre:", self.password_input)
         layout.addRow("Telefon:", self.phone_input)
         layout.addRow("E-posta:", self.email_input)
         layout.addRow("Pozisyon:", self.position_input)
@@ -254,12 +292,22 @@ class EmployeeDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addRow(buttons)
 
+    def check_salary_change(self):
+        if self.employee and self.salary_input.value() != float(self.original_salary):
+            dialog = AdminPasswordDialog(self)
+            if dialog.exec_() != QDialog.Accepted:
+                QMessageBox.warning(self, "Yetkilendirme Başarısız", "Maaş değişikliği için yönetici yetkisi gerekiyor.")
+                self.salary_input.setValue(float(self.original_salary)) # Değişikliği geri al
+
     def validate(self):
         if not self.name_input.text().strip():
             QMessageBox.warning(self, "Uyarı", "Çalışan adı boş olamaz!")
             return False
         if not self.employee and self.username_input.text().strip() and not self.password_input.text():
             QMessageBox.warning(self, "Uyarı", "Kullanıcı adı girildiyse şifre de girilmelidir!")
+            return False
+        if not self.employee and self.username_input.text().strip() and len(self.password_input.text()) < 4:
+            QMessageBox.warning(self, "Uyarı", "Kasiyer şifresi en az 4 karakter olmalıdır!")
             return False
         return True
 
@@ -310,3 +358,35 @@ class ResetPasswordDialog(QDialog):
     def accept(self):
         if self.validate():
             super().accept()
+
+class AdminPasswordDialog(QDialog):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Yönetici Şifresi Girin")
+        self.setModal(True)
+        self.init_ui()
+
+    def init_ui(self):
+        layout = QVBoxLayout(self)
+
+        self.password_input = QLineEdit()
+        self.password_input.setEchoMode(QLineEdit.Password)
+        self.password_input.setPlaceholderText("Yönetici Şifresi")
+        layout.addWidget(self.password_input)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel,
+            Qt.Horizontal, self)
+        buttons.accepted.connect(self.check_admin_password)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def check_admin_password(self):
+        admin_password = self.password_input.text()
+        admin_username = "admin" # Varsayılan admin kullanıcı adı
+        
+        auth_result = Employee.authenticate(admin_username, admin_password)
+        if auth_result.get('success') and auth_result.get('role') == 'Admin':
+            self.accept()
+        else:
+            QMessageBox.warning(self, "Hata", "Yanlış yönetici şifresi.")

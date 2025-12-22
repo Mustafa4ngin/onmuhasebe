@@ -9,7 +9,7 @@ class Sale:
 
     @staticmethod
     def create(customer_id: Optional[int], sale_items: List[Dict], payment_method: str,
-               paid_amount: float, employee_id: Optional[int] = None, notes: Optional[str] = None) -> int:
+               paid_amount: float, employee_id: Optional[int] = None, notes: Optional[str] = None, status: str = 'completed') -> int:
         if not sale_items or len(sale_items) == 0:
             raise ValueError("Satış öğeleri boş olamaz")
 
@@ -52,10 +52,10 @@ class Sale:
 
             cur.execute("""
                 INSERT INTO sales
-                (customer_id, employee_id, total_amount, paid_amount, payment_method, notes, sale_date)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                (customer_id, employee_id, total_amount, paid_amount, payment_method, notes, sale_date, status)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING id
-            """, (customer_id, employee_id, total_amount, paid_amount, payment_method.strip(), notes or None, datetime.now()))
+            """, (customer_id, employee_id, total_amount, paid_amount, payment_method.strip(), notes or None, datetime.now(), status))
 
             result = cur.fetchone()
             if not result:

@@ -2,14 +2,19 @@ import os
 from dotenv import load_dotenv
 import psycopg2
 from psycopg2.extras import DictCursor
+from pathlib import Path # Yeni eklendi
+import sys # Yeni eklendi
+
+# Proje root'unu path'e ekle (yeni)
+PROJECT_ROOT = Path(__file__).parent # src/config/database.py'nin bulunduğu dizin
 
 # .env dosyasını yükle
-load_dotenv()
+load_dotenv(PROJECT_ROOT / '.env')
 
 # Veritabanı yapılandırma bilgileri
 DB_CONFIG = {
     'dbname': os.getenv('DB_NAME', 'onmuhasebe'),
-    'user': os.getenv('DB_USER', 'postgres'),
+    'user': os.getenv('DB_USER', 'onmuhasebe'),
     'password': os.getenv('DB_PASSWORD'),  # .env dosyasından alınmalı
     'host': os.getenv('DB_HOST', 'localhost'),
     'port': os.getenv('DB_PORT', '5432')

@@ -13,8 +13,9 @@ from .category_window import CategoryWindow
 from .statistics_window import StatisticsWindow
 
 class MainWindow(QMainWindow):
-    def __init__(self) -> None:
+    def __init__(self, user_role: str = 'Kasiyer') -> None: # user_role eklendi
         super().__init__()
+        self.user_role = user_role # Rolü sakla
         self.setWindowTitle("Ön Muhasebe Sistemi")
         self.setMinimumSize(1024, 768)
         self.init_ui()
@@ -88,7 +89,7 @@ class MainWindow(QMainWindow):
     def init_windows(self) -> None:
         # Pencereler - hata durumunda bile çalışması için try-except
         try:
-            self.sale_window = SaleWindow()
+            self.sale_window = SaleWindow(user_role=self.user_role) # Rolü ilet
             self.stacked_widget.addWidget(self.sale_window)
         except Exception as e:
             print(f"Satış penceresi oluşturulamadı: {e}")
@@ -96,7 +97,7 @@ class MainWindow(QMainWindow):
             self.stacked_widget.addWidget(self.sale_window)
 
         try:
-            self.customer_window = CustomerWindow()
+            self.customer_window = CustomerWindow(user_role=self.user_role) # Rolü ilet
             self.stacked_widget.addWidget(self.customer_window)
         except Exception as e:
             print(f"Müşteri penceresi oluşturulamadı: {e}")
@@ -104,7 +105,7 @@ class MainWindow(QMainWindow):
             self.stacked_widget.addWidget(self.customer_window)
 
         try:
-            self.product_window = ProductWindow()
+            self.product_window = ProductWindow(user_role=self.user_role)
             self.stacked_widget.addWidget(self.product_window)
         except Exception as e:
             print(f"Ürün penceresi oluşturulamadı: {e}")
@@ -112,7 +113,7 @@ class MainWindow(QMainWindow):
             self.stacked_widget.addWidget(self.product_window)
 
         try:
-            self.category_window = CategoryWindow()
+            self.category_window = CategoryWindow(user_role=self.user_role)
             self.stacked_widget.addWidget(self.category_window)
         except Exception as e:
             print(f"Kategori penceresi oluşturulamadı: {e}")
@@ -128,7 +129,7 @@ class MainWindow(QMainWindow):
             self.stacked_widget.addWidget(self.statistics_window)
 
         try:
-            self.employee_window = EmployeeWindow()
+            self.employee_window = EmployeeWindow(user_role=self.user_role) # Rolü ilet
             self.stacked_widget.addWidget(self.employee_window)
         except Exception as e:
             print(f"Çalışan penceresi oluşturulamadı: {e}")

@@ -30,38 +30,40 @@ RETURNS TABLE(
     employee_id INTEGER,
     employee_name VARCHAR,
     employee_position VARCHAR,
+    employee_role VARCHAR,
     is_authenticated BOOLEAN
 ) AS $$
 DECLARE
     v_employee_id INTEGER;
     v_employee_name VARCHAR;
     v_position VARCHAR;
+    v_role VARCHAR;
     v_password_hash TEXT;
     v_is_active BOOLEAN;
 BEGIN
     -- Kullanıcı adı ve aktiflik kontrolü
-    SELECT e.id, e.password_hash, e.is_active, e.name, e.position
-    INTO v_employee_id, v_password_hash, v_is_active, v_employee_name, v_position
+    SELECT e.id, e.password_hash, e.is_active, e.name, e.position, e.role
+    INTO v_employee_id, v_password_hash, v_is_active, v_employee_name, v_position, v_role
     FROM employees e
     WHERE e.username = p_username;
 
     -- Kullanıcı bulunamadı
     IF v_employee_id IS NULL THEN
-        RETURN QUERY SELECT NULL::INTEGER, NULL::VARCHAR, NULL::VARCHAR, FALSE::BOOLEAN;
+        RETURN QUERY SELECT NULL::INTEGER, NULL::VARCHAR, NULL::VARCHAR, NULL::VARCHAR, FALSE::BOOLEAN;
         RETURN;
     END IF;
 
     -- Kullanıcı aktif değil
     IF NOT v_is_active THEN
-        RETURN QUERY SELECT v_employee_id, v_employee_name, v_position AS employee_position, FALSE::BOOLEAN;
+        RETURN QUERY SELECT v_employee_id, v_employee_name, v_position AS employee_position, v_role AS employee_role, FALSE::BOOLEAN;
         RETURN;
     END IF;
 
     -- Şifre kontrolü
     IF verify_password(p_password, v_password_hash) THEN
-        RETURN QUERY SELECT v_employee_id, v_employee_name, v_position AS employee_position, TRUE::BOOLEAN;
+        RETURN QUERY SELECT v_employee_id, v_employee_name, v_position AS employee_position, v_role AS employee_role, TRUE::BOOLEAN;
     ELSE
-        RETURN QUERY SELECT v_employee_id, v_employee_name, v_position AS employee_position, FALSE::BOOLEAN;
+        RETURN QUERY SELECT v_employee_id, v_employee_name, v_position AS employee_position, v_role AS employee_role, FALSE::BOOLEAN;
     END IF;
 END;
 $$ LANGUAGE plpgsql;

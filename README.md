@@ -1,105 +1,146 @@
-# Ön Muhasebe Sistemi - Docker Kurulumu
+# Ön Muhasebe Sistemi
+
+Bu proje, Python ve PyQt5 kullanılarak geliştirilmiş basit bir ön muhasebe sistemidir. PostgreSQL veritabanı ile çalışır.
 
 ## Gereksinimler
 
-**Sadece Docker gerekli!** Başka hiçbir şey kurmanıza gerek yok:
-- Docker (ve Docker Compose)
-- X11 server (Linux'ta genellikle zaten var, GUI için gerekli)
+Programı çalıştırmak için aşağıdaki gereksinimlere sahip olmanız gerekir:
 
-## Hızlı Başlangıç
+1.  **Python 3.8+**: Python'ın yüklü olduğundan emin olun.
+2.  **PostgreSQL Veritabanı**: Yerel veya uzak bir PostgreSQL sunucusu kurulu ve çalışır durumda olmalıdır.
+3.  **Gereksinimler Dosyası**: `requirements.txt` dosyasındaki tüm Python kütüphaneleri yüklü olmalıdır.
 
-### 1. Docker'ı kurun (eğer yoksa)
+## Kurulum ve Çalıştırma
 
-**Linux:**
+### 1. PostgreSQL Veritabanı Kurulumu
+
+Eğer PostgreSQL kurulu değilse, işletim sisteminize uygun şekilde kurun. Örneğin, Ubuntu'da:
+
 ```bash
-curl -fsSL https://get.docker.com -o get-docker.sh
-sudo sh get-docker.sh
-sudo usermod -aG docker $USER
-# Çıkış yapıp tekrar giriş yapın
+sudo apt update
+sudo apt install postgresql postgresql-contrib
+sudo systemctl start postgresql
+sudo systemctl enable postgresql
 ```
 
-**Windows/Mac:**
-[Docker Desktop](https://www.docker.com/products/docker-desktop) indirin ve kurun.
+### 2. Sanal Ortam Oluşturma ve Bağımlılıkları Yükleme
 
-### 2. Programı çalıştırın
+Proje dizinine gidin ve bir sanal ortam oluşturun:
 
-**Linux:**
 ```bash
-./docker-run-with-db.sh
+python3 -m venv venv
 ```
-Direkt GUI açılır (X11 ile).
+
+Sanal ortamı etkinleştirin:
+
+**Linux/macOS:**
+
+```bash
+source venv/bin/activate
+```
 
 **Windows:**
-```cmd
-calistir.bat
-```
-(Çift tıklayın)
-
-**Windows'ta iki seçenek:**
-1. **WSL2 kullanıyorsanız:** Direkt GUI açılır (Linux'taki gibi)
-2. **WSL2 yoksa:** Browser'da açılır (http://localhost:6080)
-
-**Hepsi bu kadar!** Program otomatik olarak:
-- PostgreSQL container'ını başlatır
-- Uygulama container'ını başlatır
-- Veritabanını kurar
-- GUI'yi açar (Linux'ta direkt, Windows'ta WSL2 varsa direkt, yoksa browser'da)
-- Program kapandığında container'ları durdurur
-
-## Ne Oluyor?
-
-1. **PostgreSQL container'ı** otomatik başlar
-2. **Uygulama container'ı** otomatik başlar
-3. Veritabanı otomatik kurulur
-4. Program açılır
-
-**Her şey Docker içinde!** Host'ta hiçbir şey kurulu olmasına gerek yok.
-
-## Komutlar
 
 ```bash
-# Başlat
-docker-compose up
-
-# Arka planda başlat
-docker-compose up -d
-
-# Durdur
-docker-compose down
-
-# Tüm verileri sil (dikkatli!)
-docker-compose down -v
-
-# Logları görüntüle
-docker-compose logs -f
+vvenv\Scripts\activate
 ```
 
-## Sorun Giderme
-
-### X11 Hatası
+Gerekli Python kütüphanelerini yükleyin:
 
 ```bash
-xhost +local:docker
+pip install -r requirements.txt
 ```
 
-### Port Çakışması
+### 3. Veritabanı Yapılandırması
 
-Eğer host'ta PostgreSQL çalışıyorsa, Docker PostgreSQL farklı bir network'te çalışır, sorun olmaz.
+`src/config/database.py` dosyasını açın ve veritabanı bağlantı bilgilerinizi düzenleyin. Veya proje dizininde `.env` dosyası oluşturarak aşağıdaki bilgileri sağlayın:
 
-### Veritabanı Bağlantı Hatası
+```
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=onmuhasebe
+DB_USER=postgres
+DB_PASSWORD=your_password
+```
 
-PostgreSQL'in hazır olmasını bekleyin:
+### 4. Veritabanını ve Şemayı Oluşturma
+
+Sanal ortam etkinken, projenin CLI aracını kullanarak veritabanını oluşturun ve şemayı kurun:
+
 ```bash
-docker-compose logs postgres
+python src/cli.py setup
 ```
 
+Bu komut:
+- PostgreSQL bağlantısını kontrol eder.
+- `onmuhasebe` adında bir veritabanı oluşturur (eğer yoksa).
+- Veritabanı şemasını (`tables.sql`, `triggers.sql`, `procedures.sql` dosyalarını kullanarak) oluşturur.
 
-## Platform Bağımsız
+### 5. Varsayılan Kasiyerleri Oluşturma (İsteğe Bağlı)
 
-Bu Docker kurulumu şu platformlarda çalışır:
-- ✅ **Linux:** `./docker-run-with-db.sh` (direkt GUI)
-- ✅ **Windows:** `calistir.bat` (browser'da açılır - http://localhost:6080)
-- ✅ **Mac:** `./docker-run-with-db.sh` (browser'da açılır - http://localhost:6080)
+Varsayılan kasiyerleri oluşturmak için:
 
-**Tek bir tık, her platformda çalışır!**
+```bash
+python src/cli.py cashiers create-default
+```
 
+### 6. Programı Çalıştırma
+
+Tüm kurulum adımları tamamlandıktan sonra, programı çalıştırmak için:
+
+```bash
+python src/cli.py run
+```
+
+### Diğer CLI Komutları
+
+*   **Veritabanı bağlantısını ve şema durumunu kontrol etme:**
+    ```bash
+    python src/cli.py database check
+    ```
+*   **Stored procedure'ları yeniden yükleme:**
+    ```bash
+    python src/cli.py database reload-procedures
+    ```
+*   **Özel bir kasiyer oluşturma:**
+    ```bash
+    python src/cli.py cashiers create -u <kullanici_adi> -p <sifre> --name "<isim>" --phone "<telefon>" --email "<eposta>" --address "<adres>" --position "<pozisyon>" --salary <maaş>
+    ```
+
+## Proje Yapısı
+
+```
+.
+├── assets/                  # Uygulama ikonları
+├── src/                     # Python kaynak kodları
+│   ├── cli.py               # Komut satırı arayüzü (CLI)
+│   ├── config/              # Yapılandırma dosyaları
+│   │   └── database.py      # Veritabanı bağlantı ayarları
+│   ├── database/            # Veritabanı scriptleri
+│   │   ├── procedures.sql   # Stored procedure'lar
+│   │   ├── tables.sql       # Veritabanı tabloları ve view'lar
+│   │   └── triggers.sql     # Veritabanı trigger'ları
+│   ├── main.py              # (Kaldırıldı veya kullanılmıyor)
+│   ├── models/              # Veritabanı modelleri
+│   │   ├── customer.py
+│   │   ├── employee.py
+│   │   ├── payment.py
+│   │   ├── product.py
+│   │   └── sale.py
+│   ├── ui/                  # Kullanıcı arayüzü (PyQt5)
+│   │   ├── category_window.py
+│   │   ├── customer_window.py
+│   │   ├── employee_window.py
+│   │   ├── login_window.py
+│   │   ├── main_window.py
+│   │   ├── product_window.py
+│   │   ├── sale_window.py
+│   │   └── statistics_window.py
+│   └── utils/               # Yardımcı fonksiyonlar ve araçlar
+│       ├── cashier_setup.py
+│       ├── database_setup.py
+│       └── password_utils.py
+├── requirements.txt         # Python bağımlılıkları
+├── venv/                    # Sanal ortam (opsiyonel)
+└── README.md                # Bu dosya
+```

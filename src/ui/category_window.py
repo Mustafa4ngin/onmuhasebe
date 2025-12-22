@@ -1,13 +1,16 @@
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
                             QLabel, QLineEdit, QTableWidget, QTableWidgetItem,
                             QMessageBox, QHeaderView, QDialog, QFormLayout,
-                            QDialogButtonBox)
+                            QDialogButtonBox, QAbstractItemView)
 from PyQt5.QtCore import Qt
 from src.models.product import Product
+from src.models.employee import Employee
+from src.ui.employee_window import AdminPasswordDialog
 
 class CategoryWindow(QWidget):
-    def __init__(self):
+    def __init__(self, user_role='Kasiyer'):
         super().__init__()
+        self.user_role = user_role
         self.init_ui()
         self.load_categories()
 
@@ -29,12 +32,15 @@ class CategoryWindow(QWidget):
 
         # Tablo
         self.table = QTableWidget()
-        self.table.setColumnCount(5)
+        self.table.setColumnCount(6)
         self.table.setHorizontalHeaderLabels([
-            "ID", "Ad", "Açıklama", "Ürün Sayısı", "Toplam Stok"
+            "Sil", "ID", "Ad", "Açıklama", "Ürün Sayısı", "Toplam Stok"
         ])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows) # Yeni eklendi
+        self.table.setContextMenuPolicy(Qt.CustomContextMenu) # Yeni eklendi
+        self.table.customContextMenuRequested.connect(self.show_context_menu) # Yeni eklendi
         self.table.doubleClicked.connect(self.show_edit_dialog)
 
         # İstatistik özeti
@@ -49,19 +55,78 @@ class CategoryWindow(QWidget):
         layout.addWidget(self.table)
         layout.addLayout(stats_layout)
 
+    def show_context_menu(self, position):
+        """Sağ tıklama menüsü göster"""
+        if self.table.itemAt(position) is None:
+            return
+
+        row = self.table.itemAt(position).row()
+        category_id = int(self.table.item(row, 1).text())
+
+        menu = QMenu(self)
+
+        if Employee.is_admin(self.user_role):
+            edit_action = menu.addAction("Düzenle")
+            delete_action = menu.addAction("Sil")
+
+            edit_action.triggered.connect(lambda: self.show_edit_dialog_by_id(category_id))
+            delete_action.triggered.connect(lambda: self.delete_category(category_id))
+
+        menu.exec_(self.table.viewport().mapToGlobal(position))
+
+    def show_edit_dialog_by_id(self, category_id):
+        """ID'ye göre düzenleme dialogunu göster"""
+        category = Product.get_category_by_id(category_id)
+        if category:
+            dialog = CategoryDialog(self, category, user_role=self.user_role) # user_role ilet
+            if dialog.exec_():
+                try:
+                    category_data = dialog.get_category_data()
+                    Product.update_category(category_id=category_id, **category_data)
+                    self.load_categories()
+                    QMessageBox.information(self, "Başarılı", "Kategori başarıyla güncellendi.")
+                except Exception as e:
+                    QMessageBox.critical(self, "Hata", f"Kategori güncellenirken hata oluştu: {str(e)}")
+        else:
+            QMessageBox.warning(self, "Uyarı", "Kategori bulunamadı!")
+
+    def delete_category(self, category_id):
+        """Kategoriyi silme işlemi"""
+        reply = QMessageBox.question(
+            self, "Kategoriyi Sil",
+            "Kategoriyi silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+        )
+
+        if reply == QMessageBox.Yes:
+            try:
+                Product.delete_category(category_id)
+                QMessageBox.information(self, "Başarılı", "Kategori başarıyla silindi.")
+                self.load_categories()
+            except Exception as e:
+                QMessageBox.critical(self, "Hata", f"Kategori silinirken hata oluştu: {str(e)}")
+
     def load_categories(self):
         try:
             categories = Product.get_category_statistics()
+            print(f"DEBUG: Yüklenen kategoriler: {categories}") # Debug
             self.table.setRowCount(len(categories))
 
             total_products = 0
             for row, category in enumerate(categories):
-                self.table.setItem(row, 0, QTableWidgetItem(str(category['category_id'])))
-                self.table.setItem(row, 1, QTableWidgetItem(category['category_name']))
-                self.table.setItem(row, 2, QTableWidgetItem(category.get('description', '')))
-                self.table.setItem(row, 3, QTableWidgetItem(str(category['total_products'])))
-                self.table.setItem(row, 4, QTableWidgetItem(str(category['total_stock'])))
+                print(f"DEBUG: Kategori ({row}): {category}") # Debug
+                
+                delete_btn = QPushButton("Sil")
+                delete_btn.setFixedWidth(40) # Genişliği ayarla
+                delete_btn.setStyleSheet("background-color: red; color: white;") # Rengi ayarla
+                delete_btn.clicked.connect(lambda checked, cat_id=category['category_id']: self.delete_category(cat_id))
+                self.table.setCellWidget(row, 0, delete_btn)
 
+                self.table.setItem(row, 1, QTableWidgetItem(str(category['category_id'])))
+                self.table.setItem(row, 2, QTableWidgetItem(category['category_name']))
+                self.table.setItem(row, 3, QTableWidgetItem(category.get('description', '')))
+                self.table.setItem(row, 4, QTableWidgetItem(str(category['total_products'])))
+                self.table.setItem(row, 5, QTableWidgetItem(str(category['total_stock'])))
                 total_products += category['total_products']
 
             # İstatistikleri güncelle
@@ -83,7 +148,7 @@ class CategoryWindow(QWidget):
             self.table.setRowHidden(row, not show)
 
     def show_add_dialog(self):
-        dialog = CategoryDialog(self)
+        dialog = CategoryDialog(self, user_role=self.user_role)
         if dialog.exec_():
             try:
                 category_data = dialog.get_category_data()
@@ -95,7 +160,7 @@ class CategoryWindow(QWidget):
 
     def show_edit_dialog(self, index):
         try:
-            item = self.table.item(index.row(), 0)
+            item = self.table.item(index.row(), 1)
             if not item or not item.text():
                 QMessageBox.warning(self, "Uyarı", "Kategori bilgisi alınamadı!")
                 return
@@ -104,7 +169,7 @@ class CategoryWindow(QWidget):
             category = Product.get_category_by_id(category_id)
 
             if category:
-                dialog = CategoryDialog(self, category)
+                dialog = CategoryDialog(self, category, user_role=self.user_role)
                 if dialog.exec_():
                     try:
                         category_data = dialog.get_category_data()
@@ -121,9 +186,10 @@ class CategoryWindow(QWidget):
             QMessageBox.critical(self, "Hata", f"Kategori düzenlenirken hata: {str(e)}")
 
 class CategoryDialog(QDialog):
-    def __init__(self, parent=None, category=None):
+    def __init__(self, parent=None, category=None, user_role='Kasiyer'):
         super().__init__(parent)
         self.category = category
+        self.user_role = user_role
         self.init_ui()
 
     def init_ui(self):
@@ -169,4 +235,10 @@ class CategoryDialog(QDialog):
     def accept(self):
         if not self.validate():
             return
+
+        if not Employee.is_admin(self.user_role):
+            dialog = AdminPasswordDialog(self)
+            if dialog.exec_() != QDialog.Accepted:
+                QMessageBox.warning(self, "Yetkilendirme Başarısız", "Bu işlemi yapmak için yönetici yetkisi gerekiyor.")
+                return
         super().accept()

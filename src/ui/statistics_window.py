@@ -174,11 +174,22 @@ class StatisticsWindow(QWidget):
                 if not stat:
                     continue
                 try:
-                    self.products_table.setItem(row, 0, QTableWidgetItem(str(stat.get('product_name', '-'))))
-                    self.products_table.setItem(row, 1, QTableWidgetItem(str(stat.get('category_name', '-'))))
-                    self.products_table.setItem(row, 2, QTableWidgetItem(str(stat.get('total_quantity_sold', 0) or 0)))
+                    item_product_name = QTableWidgetItem(str(stat.get('product_name', '-')))
+                    item_product_name.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
+                    self.products_table.setItem(row, 0, item_product_name)
+
+                    item_category_name = QTableWidgetItem(str(stat.get('category_name', '-')))
+                    item_category_name.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
+                    self.products_table.setItem(row, 1, item_category_name)
+
+                    item_quantity_sold = QTableWidgetItem(str(stat.get('total_quantity_sold', 0) or 0))
+                    item_quantity_sold.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
+                    self.products_table.setItem(row, 2, item_quantity_sold)
+
                     revenue = float(stat.get('total_revenue', 0) or 0)
-                    self.products_table.setItem(row, 3, QTableWidgetItem(f"{revenue:.2f} TL"))
+                    item_revenue = QTableWidgetItem(f"{revenue:.2f} TL")
+                    item_revenue.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
+                    self.products_table.setItem(row, 3, item_revenue)
                 except (KeyError, ValueError, TypeError) as e:
                     print(f"Ürün istatistiği {row} işlenirken hata: {e}")
                     continue
@@ -198,11 +209,22 @@ class StatisticsWindow(QWidget):
                 if not stat:
                     continue
                 try:
-                    self.categories_table.setItem(row, 0, QTableWidgetItem(str(stat.get('category_name', '-'))))
-                    self.categories_table.setItem(row, 1, QTableWidgetItem(str(stat.get('total_products', 0) or 0)))
-                    self.categories_table.setItem(row, 2, QTableWidgetItem(str(stat.get('total_quantity_sold', 0) or 0)))
+                    item_category_name = QTableWidgetItem(str(stat.get('category_name', '-')))
+                    item_category_name.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
+                    self.categories_table.setItem(row, 0, item_category_name)
+
+                    item_total_products = QTableWidgetItem(str(stat.get('total_products', 0) or 0))
+                    item_total_products.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
+                    self.categories_table.setItem(row, 1, item_total_products)
+
+                    item_quantity_sold = QTableWidgetItem(str(stat.get('total_quantity_sold', 0) or 0))
+                    item_quantity_sold.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
+                    self.categories_table.setItem(row, 2, item_quantity_sold)
+
                     revenue = float(stat.get('total_revenue', 0) or 0)
-                    self.categories_table.setItem(row, 3, QTableWidgetItem(f"{revenue:.2f} TL"))
+                    item_revenue = QTableWidgetItem(f"{revenue:.2f} TL")
+                    item_revenue.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
+                    self.categories_table.setItem(row, 3, item_revenue)
                 except (KeyError, ValueError, TypeError) as e:
                     print(f"Kategori istatistiği {row} işlenirken hata: {e}")
                     continue
